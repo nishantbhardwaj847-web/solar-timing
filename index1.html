@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Astro Engine V11.0 - Real World Map Engine</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000002; font-family: 'Segoe UI', sans-serif; }
+        
+        /* BIG NEON MISSION CLOCK DISPLAY */
+        #main-mission-clock {
+            position: absolute; top: 15px; left: 50%; transform: translateX(-50%);
+            background: rgba(4, 4, 20, 0.9); padding: 15px 35px; border-radius: 15px;
+            border: 2px solid #00ff66; color: #00ff66; font-family: monospace;
+            font-size: 28px; font-weight: bold; letter-spacing: 2px; text-align: center;
+            box-shadow: 0 0 25px rgba(0,255,102,0.25); z-index: 100;
+        }
+        .clock-label { font-size: 10px; color: #888; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 3px; font-family: 'Segoe UI', sans-serif; }
+
+        /* HUD Control Panel */
+        #hud-panel {
+            position: absolute; top: 15px; left: 15px; color: white;
+            background: rgba(4, 4, 15, 0.85); padding: 18px; border-radius: 12px;
+            border: 1px solid rgba(0, 240, 255, 0.3); min-width: 290px; pointer-events: none;
+            box-shadow: 0 0 20px rgba(0,240,255,0.15); backdrop-filter: blur(5px);
+        }
+        h3 { margin: 0 0 10px 0; color: #00f0ff; text-transform: uppercase; font-size: 14px; letter-spacing: 1.5px; border-bottom: 1px solid rgba(0, 240, 255, 0.2); padding-bottom: 5px; }
+        .metric { font-size: 13px; margin: 8px 0; color: #ccc; display: flex; justify-content: space-between; }
+        .highlight { color: #ffaa00; font-weight: bold; font-family: monospace; }
+        
+        /* CONTROL DOCK WITH LARGE BUTTONS */
+        #control-dock {
+            position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%);
+            background: rgba(4, 4, 15, 0.95); padding: 16px 30px; border-radius: 40px;
+            border: 2px solid rgba(0, 240, 255, 0.4); display: flex; gap: 20px; align-items: center;
+            box-shadow: 0 0 35px rgba(0,0,0,0.7); z-index: 100;
+        }
+        .dock-sec { display: flex; gap: 12px; align-items: center; border-right: 1px solid rgba(255,255,255,0.15); padding-right: 20px; }
+        .dock-sec:last-child { border: none; padding-right: 0; }
+        .label { color: #aaa; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; }
+        
+        button {
+            background: rgba(0, 240, 255, 0.15); border: 1.5px solid #00f0ff; padding: 10px 20px; border-radius: 25px;
+            color: #00f0ff; font-weight: bold; cursor: pointer; font-size: 13px; transition: all 0.2s ease-in-out;
+            letter-spacing: 0.5px;
+        }
+        button:hover { background: #00f0ff; color: black; box-shadow: 0 0 15px #00f0ff; transform: scale(1.03); }
+        .active-btn { background: #ffaa00; color: black; border-color: #ffaa00; box-shadow: 0 0 15px #ffaa00; }
+        
+        .eclipse-btn { background: rgba(255, 68, 68, 0.15); border-color: #ff4444; color: #ff4444; font-size: 13px; }
+        .eclipse-btn:hover { background: #ff4444; color: white; box-shadow: 0 0 15px #ff4444; }
+    </style>
+</head>
+<body>
+
+    <div id="main-mission-clock">
+        <div class="clock-label">Space Simulation Clock</div>
+        <span id="space-clock">00d : 00h : 00m : 00s</span>
+    </div>
+
+    <div id="hud-panel">
+        <h3>Astro Engine V11.0</h3>
+        <div class="metric" style="background: rgba(0,240,255,0.08); padding: 6px; border-radius: 5px;">
+            Target Tracker: <span id="focus-hud" style="color: #00f0ff; font-weight: bold;">SUN (Center)</span>
+        </div>
+        <div class="metric" style="margin-top: 10px;">Total Decimal Days: <span id="days-hud" class="highlight">0.00 Days</span></div>
+        <hr style="border:0; border-top:1px solid rgba(255,255,255,0.1); margin:10px 0;">
+        <div class="metric">Earth Rotation: <span id="rot-hud" class="highlight">0.00°</span></div>
+        <div class="metric">Moon Orbit Plane: <span class="highlight" style="color: #00ff66;">5.14° True Tilt</span></div>
+        <div class="metric">Graphics Status: <span style="color:#ffaa00; font-size:12px; font-weight:bold;">NASA Maps Active</span></div>
+    </div>
+
+    <div id="control-dock">
+        <div class="dock-sec">
+            <span class="label">Speed:</span>
+            <button id="real-time-btn" onclick="setSpeed(1)">Real-Time</button>
+            <button id="slow-btn" onclick="setSpeed(500)">Slow</button>
+            <button id="fast-btn" class="active-btn" onclick="setSpeed(5000)">Fast</button>
+        </div>
+        
+        <div class="dock-sec">
+            <span class="label" style="color: #ff4444;">Eclipse Events:</span>
+            <button class="eclipse-btn" onclick="triggerEclipseMode('solar')">Solar Eclipse View ☀️</button>
+            <button class="eclipse-btn" onclick="triggerEclipseMode('lunar')">Lunar Eclipse View 🌙</button>
+            <button id="reset-cam-btn" style="border-color:#fff; color:#fff; background:transparent;" onclick="resetCameraView()">Reset View</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // --- STEP 1: SCENE & CAMERA ENGINE ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+        camera.position.set(0, 120, 220);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.zoomSpeed = 0.5;
+        controls.minDistance = 10;
+        controls.maxDistance = 600;
+
+        // --- STEP 2: LIGHTING ENGINE ---
+        const sunLight = new THREE.PointLight(0xffffff, 4.5, 800);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 4096;
+        sunLight.shadow.mapSize.height = 4096;
+        sunLight.shadow.bias = -0.0005;
+        scene.add(sunLight);
+
+        const ambientLight = new THREE.AmbientLight(0x111122); // Slightly lighter to see map details clearly on dark sides
+        scene.add(ambientLight);
+
+        // --- STARS SPACE BACKGROUND ---
+        const starsGeometry = new THREE.BufferGeometry();
+        const starsCount = 2500;
+        const starPositions = new Float32Array(starsCount * 3);
+        for(let i = 0; i < starsCount * 3; i += 3) {
+            let radius = 400 + Math.random() * 200;
+            let u = Math.random(); let v = Math.random();
+            let theta = u * 2.0 * Math.PI; let phi = Math.acos(2.0 * v - 1.0);
+            starPositions[i] = radius * Math.sin(phi) * Math.cos(theta);
+            starPositions[i+1] = radius * Math.sin(phi) * Math.sin(theta);
+            starPositions[i+2] = radius * Math.cos(phi);
+        }
+        starsGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+        const starsMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.8 });
+        const starField = new THREE.Points(starsGeometry, starsMaterial);
+        scene.add(starField);
+
+        // --- TEXTURE LOADER ENGINE (NASA SATELLITE IMAGES) ---
+        const textureLoader = new THREE.TextureLoader();
+        
+        // High quality legal global image repositories for map accuracy
+        const sunTexture = textureLoader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/lava/lavatile.jpg'); 
+        const earthTexture = textureLoader.load('https://raw.githubusercontent.com/turban/three.js/master/examples/textures/planets/earth_atk_2048.jpg'); // NASA Visible Earth Map (India, Russia, China, Oceans everything included)
+        const moonTexture = textureLoader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/moon_1024.jpg'); // Detailed Lunar Crater Texture
+
+        // --- STEP 3: CELESTIAL STRUCTURES ---
+        // SUN WITH GLOWING SURFACE
+        const sunGeometry = new THREE.SphereGeometry(15, 32, 32);
+        const sunMaterial = new THREE.MeshBasicMaterial({ map: sunTexture });
+        const sun = new THREE.Mesh(sunGeometry, sunMaterial);
+        sun.name = "SUN";
+        scene.add(sun);
+
+        // EARTH REVOLUTION ROOT NODE
+        const earthOrbitNode = new THREE.Group();
+        scene.add(earthOrbitNode);
+
+        // EARTH PIVOT
+        const earthPivot = new THREE.Group();
+        earthPivot.position.x = 110; 
+        earthOrbitNode.add(earthPivot);
+
+        // REALISTIC EARTH MAP MODEL
+        const earthGeometry = new THREE.SphereGeometry(6, 32, 32);
+        const earthMaterial = new THREE.MeshStandardMaterial({ 
+            map: earthTexture,       // Realistic map applied here
+            roughness: 0.6,
+            metalness: 0.1
+        });
+        const earth = new THREE.Mesh(earthGeometry, earthMaterial);
+        earth.castShadow = true;
+        earth.receiveShadow = true;
+        earth.name = "EARTH"; 
+        earthPivot.add(earth); 
+
+        // TRUE 5.14° MOON ORBIT PLANE
+        const moonOrbitPlane = new THREE.Group();
+        moonOrbitPlane.rotation.x = 0.0897; 
+        earthPivot.add(moonOrbitPlane); 
+
+        // REALISTIC MOON MODEL WITH CRATERS
+        const moonGeometry = new THREE.SphereGeometry(3.8, 32, 32); 
+        const moonMaterial = new THREE.MeshStandardMaterial({ 
+            map: moonTexture,        // Moon details applied here
+            roughness: 0.9 
+        });
+        const moon = new THREE.Mesh(moonGeometry, moonMaterial);
+        moon.castShadow = true;
+        moon.receiveShadow = true;
+        moon.name = "MOON"; 
+        moonOrbitPlane.add(moon); 
+
+        // Guidelines
+        const earthOrbitGeometry = new THREE.RingGeometry(109.9, 110.1, 128);
+        const earthOrbitMaterial = new THREE.MeshBasicMaterial({ color: 0x1a1a3a, side: THREE.DoubleSide });
+        const earthOrbitLine = new THREE.Mesh(earthOrbitGeometry, earthOrbitMaterial);
+        earthOrbitLine.rotation.x = Math.PI / 2;
+        scene.add(earthOrbitLine);
+
+        const moonOrbitGeometry = new THREE.RingGeometry(29.9, 30.1, 64);
+        const moonOrbitMaterial = new THREE.MeshBasicMaterial({ color: 0x34495e, side: THREE.DoubleSide });
+        const moonOrbitLine = new THREE.Mesh(moonOrbitGeometry, moonOrbitMaterial);
+        moonOrbitLine.rotation.x = Math.PI / 2; 
+        moonOrbitPlane.add(moonOrbitLine);
+
+
+        // --- STEP 4: TIME SYSTEMS ---
+        let clock = new THREE.Clock();
+        let totalSimulatedSeconds = 0;
+        let timeMultiplier = 5000; 
+        let eclipseViewActive = null;
+
+        function setSpeed(value) {
+            timeMultiplier = value;
+            document.querySelectorAll('#control-dock button').forEach(b => { if(!b.classList.contains('eclipse-btn')) b.classList.remove('active-btn')});
+            if(value === 1) document.getElementById('real-time-btn').classList.add('active-btn');
+            if(value === 500) document.getElementById('slow-btn').classList.add('active-btn');
+            if(value === 5000) document.getElementById('fast-btn').classList.add('active-btn');
+        }
+
+        function formatTime(num) { return Math.floor(num).toString().padStart(2, '0'); }
+
+        // RAYCASTING CLICK DETECTION
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let currentTargetObject = sun; 
+        let currentTargetPos = new THREE.Vector3();
+        let currentCamLookTarget = new THREE.Vector3();
+
+        window.addEventListener('click', (event) => {
+            if(event.target.tagName === 'BUTTON') return;
+
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects([sun, earth, moon]);
+
+            if (intersects.length > 0) {
+                eclipseViewActive = null;
+                const clickedObj = intersects[0].object;
+                currentTargetObject = clickedObj;
+                document.getElementById('focus-hud').innerText = clickedObj.name + " (Locked)";
+                
+                clickedObj.getWorldPosition(currentTargetPos);
+                let offsetDist = clickedObj.name === "SUN" ? 70 : 30;
+                camera.position.copy(currentTargetPos).add(new THREE.Vector3(0, offsetDist/2, offsetDist));
+            }
+        });
+
+        function triggerEclipseMode(type) {
+            eclipseViewActive = type;
+            setSpeed(500); 
+            document.getElementById('focus-hud').innerText = type.toUpperCase() + " ECLIPSE MODE";
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+             // Inverting map texture coordinates mathematically to fix rotation direction
+             earthTexture.wrapS = THREE.RepeatWrapping;
+             earthTexture.repeat.x = -1;
+        });
+
+        function resetCameraView() {
+            eclipseViewActive = null;
+            currentTargetObject = sun;
+            document.getElementById('focus-hud').innerText = "SUN (Center)";
+            camera.position.set(0, 120, 220);
+        }
+
+
+        // --- STEP 5: CORE ENGINE LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            let delta = clock.getDelta();
+            totalSimulatedSeconds += delta * timeMultiplier;
+            let currentDaysPassed = totalSimulatedSeconds / 86400;
+
+            let remSecs = totalSimulatedSeconds % 86400;
+            let d = Math.floor(totalSimulatedSeconds / 86400);
+            let h = Math.floor(remSecs / 3600);
+            let m = Math.floor((remSecs % 3600) / 60);
+            let s = Math.floor(remSecs % 60);
+
+            // Orbit Formulas
+            let revolutionAngle = (currentDaysPassed / 365.25) * (Math.PI * 2);
+            earthOrbitNode.rotation.y = revolutionAngle;
+            
+            // Earth rotating on its axis (issee aapko India, Russia, America baari-baari rotate hote hue dikhenge)
+            earth.rotation.y = (currentDaysPassed * (Math.PI * 2)); 
+
+            let moonOrbitAngle = (currentDaysPassed / 27.3) * (Math.PI * 2);
+            let moonDistance = 30; 
+            moon.position.x = Math.cos(moonOrbitAngle) * moonDistance;
+            moon.position.z = Math.sin(moonOrbitAngle) * moonDistance;
+            
+            // Camera Channels
+            if (eclipseViewActive === 'solar') {
+                let earthWorldPos = new THREE.Vector3();
+                let moonWorldPos = new THREE.Vector3();
+                earth.getWorldPosition(earthWorldPos);
+                moon.getWorldPosition(moonWorldPos);
+                
+                let dir = new THREE.Vector3().subVectors(moonWorldPos, earthWorldPos).normalize();
+                camera.position.copy(earthWorldPos).add(dir.multiplyScalar(-22)); 
+                camera.lookAt(sun.position);
+                controls.target.copy(moonWorldPos);
+            } 
+            else if (eclipseViewActive === 'lunar') {
+                let moonWorldPos = new THREE.Vector3();
+                moon.getWorldPosition(moonWorldPos);
+                camera.position.copy(moonWorldPos).add(new THREE.Vector3(15, 10, 25));
+                camera.lookAt(moonWorldPos);
+                controls.target.copy(moonWorldPos);
+            } 
+            else {
+                currentTargetObject.getWorldPosition(currentTargetPos);
+                currentCamLookTarget.lerp(currentTargetPos, 0.08);
+                controls.target.copy(currentCamLookTarget);
+            }
+
+            // HUD & CLOCK UPDATES
+            document.getElementById('space-clock').innerText = `${formatTime(d)}d : ${formatTime(h)}h : ${formatTime(m)}m : ${formatTime(s)}s`;
+            document.getElementById('days-hud').innerText = currentDaysPassed.toFixed(2) + " Days";
+            document.getElementById('rot-hud').innerText = ((earth.rotation.y * 180) / Math.PI % 360).toFixed(1) + "°";
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
